@@ -115,6 +115,7 @@ def seed(empty: bool = False) -> None:
     if empty:
         db.commit()
         print(f"Empty database created. Admin: {admins_csv[0]['email']}")
+        db.close()
         return
 
     employee_ids = []
@@ -202,6 +203,7 @@ def seed(empty: bool = False) -> None:
     db.commit()
     print("Demo database created at", db_path)
     print(f"  {len(students_csv)} students, {len(employees_csv)} employees, {len(admins_csv)} admins loaded from backend/data/*.csv")
+    db.close()
 
 
 if __name__ == "__main__":
