@@ -1,0 +1,12 @@
+{
+  "name": "uniserve",
+  "private": true,
+  "scripts": {
+    "install:all": "cd frontend && npm install",
+    "seed": "cd backend && python seed.py",
+    "api": "cd backend && python run.py",
+    "web": "cd frontend && npm run dev",
+    "build": "cd frontend && npm run build",
+    "test": "cd backend && python -m unittest discover -s tests"
+  }
+}

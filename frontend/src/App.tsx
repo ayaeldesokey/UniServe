@@ -1,17 +1,23 @@
 import { useCallback, useEffect, useState } from 'react'
 import { api } from './api'
 import { AuthProvider, useAuth } from './auth'
+import { HelpModal } from './components/HelpModal'
 import { Layout } from './components/Layout'
 import { RequestDetailsModal } from './components/RequestDetailsModal'
+import { SubmitRequestModal } from './components/SubmitRequestModal'
 import { navFor } from './components/nav'
 import { useRoute } from './router'
-import type { Role } from './types'
+import type { RequestDetail, Role, Service } from './types'
 import { Spinner } from './ui/Bits'
 import { ToastProvider, useToast } from './ui/Toast'
 import { Dashboard } from './pages/Dashboard'
 import { Login } from './pages/Login'
+import { ManageServices } from './pages/ManageServices'
 import { Notifications } from './pages/Notifications'
 import { Profile } from './pages/Profile'
+import { Requests, requestsTitle } from './pages/Requests'
+import { ServiceDetail, Services } from './pages/Services'
+import { Users } from './pages/Users'
 
 const STATUS_PATHS = ['requests/pending', 'requests/under-review', 'requests/approved', 'requests/rejected']
 
@@ -29,7 +35,9 @@ function Shell() {
   const { path, params, go } = useRoute()
   const [unread, setUnread] = useState(0)
   const [refreshKey, setRefreshKey] = useState(0)
+  const [submitFor, setSubmitFor] = useState<Service | null>(null)
   const [detailId, setDetailId] = useState<number | null>(null)
+  const [help, setHelp] = useState(false)
 
   const refreshUnread = useCallback(() => { api.unreadCount().then(r => setUnread(r.unread)).catch(() => undefined) }, [])
   const changed = useCallback(() => { setRefreshKey(k => k + 1); refreshUnread() }, [refreshUnread])
@@ -45,22 +53,46 @@ function Shell() {
 
   if (!user) return null
   if (!allowed(user.role, path)) return null
+  const student = user.role === 'Student'
 
   const title =
     path === 'profile' ? 'My Profile'
       : path.startsWith('services/') ? 'Available Services'
-        : (navFor(user.role).find(n => n.path === path)?.label ?? 'Requests')
+        : (navFor(user.role).find(n => n.path === path)?.label ?? requestsTitle(path, user.role))
+
+  const startInquiry = async () => {
+    setHelp(false)
+    try {
+      const s = (await api.services()).services.find(x => x.category === 'Inquiry')
+      if (s) setSubmitFor(s); else go('services')
+    } catch { toast('Could not load services.', 'error') }
+  }
+  const newRequest = () => go('services')
+  const onSubmitted = (r: RequestDetail) => {
+    setSubmitFor(null)
+    toast(`Request submitted successfully · ${r.reference_number}`)
+    changed()
+    go('requests')
+  }
 
   let page
   if (path === 'dashboard') page = <Dashboard user={user} go={go} openRequest={r => setDetailId(r.id)} refreshKey={refreshKey} />
+  else if (path === 'services') page = <Services go={go} />
+  else if (/^services\/\d+$/.test(path)) page = <ServiceDetail id={Number(path.split('/')[1])} go={go} onStart={setSubmitFor} />
+  else if (path === 'requests' || path === 'complaints' || STATUS_PATHS.includes(path))
+    page = <Requests key={`${path}?${params.get('status') ?? ''}`} user={user} path={path} initialStatus={params.get('status') ?? ''} openRequest={r => setDetailId(r.id)} onNew={newRequest} refreshKey={refreshKey} />
   else if (path === 'notifications') page = <Notifications openById={setDetailId} onChanged={changed} refreshKey={refreshKey} />
   else if (path === 'profile') page = <Profile user={user} />
-  else page = <p className="rounded-xl border border-slate-200 bg-white p-8 text-sm text-slate-600">This page is added in the next team member&apos;s part of the project.</p>
+  else if (path === 'users') page = <Users me={user} />
+  else if (path === 'manage-services') page = <ManageServices />
+  else page = null
 
   return (
-    <Layout user={user} path={path} title={title} unread={unread} go={go} onLogout={logout} onHelp={() => toast('The help dialog is added in a later part of the project.')}>
+    <Layout user={user} path={path} title={title} unread={unread} go={go} onLogout={logout} onHelp={() => setHelp(true)}>
       {page}
+      {submitFor && student && <SubmitRequestModal service={submitFor} user={user} close={() => setSubmitFor(null)} onDone={onSubmitted} />}
       {detailId !== null && <RequestDetailsModal id={detailId} role={user.role} close={() => setDetailId(null)} onChanged={changed} />}
+      {help && <HelpModal close={() => setHelp(false)} student={student} onInquiry={startInquiry} />}
     </Layout>
   )
 }
